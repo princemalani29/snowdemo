@@ -1,0 +1,246 @@
+name: ev_population_semantic_model
+description: "Semantic model for analyzing EV registrations (Gold star schema) in EV_DEMO_CC."
+
+tables:
+  - name: registrations
+    description: "Registered electric vehicles by snapshot date. Grain: 1 row per registered vehicle (deduplicated in Silver)."
+    base_table:
+      database: EV_DEMO_CC
+      schema: GOLD
+      table: FACT_EV_REGISTRATION
+    primary_key:
+      columns:
+        - registration_id
+
+    dimensions:
+      - name: registration_id
+        synonyms: ["registration", "registration key", "vehicle registration"]
+        description: Stable registration identifier.
+        expr: REGISTRATION_SK
+        data_type: TEXT
+        unique: true
+
+      - name: cafv_eligibility
+        synonyms: ["CAFV", "clean alternative fuel vehicle eligibility", "eligibility"]
+        description: CAFV eligibility status from the source.
+        expr: CAFV_ELIGIBILITY
+        data_type: TEXT
+
+      - name: location_key
+        synonyms: ["location id", "location key"]
+        description: Foreign key to the location dimension.
+        expr: LOCATION_SK
+        data_type: TEXT
+
+      - name: vehicle_key
+        synonyms: ["vehicle id", "vehicle key"]
+        description: Foreign key to the vehicle dimension.
+        expr: VEHICLE_SK
+        data_type: TEXT
+
+    time_dimensions:
+      - name: snapshot_date
+        synonyms: ["snapshot", "as of date", "snapshot day"]
+        description: Snapshot date used for reporting.
+        expr: REGISTRATION_SNAPSHOT_DATE
+        data_type: DATE
+
+      - name: load_timestamp
+        synonyms: ["load time", "ingestion time"]
+        description: Timestamp when the registration row was loaded.
+        expr: REGISTRATION_LOAD_TS
+        data_type: TIMESTAMP_NTZ
+
+    facts:
+      - name: registered_vehicle_count
+        synonyms: ["vehicles", "registrations", "count"]
+        description: "Row-level count contribution (typically 1)."
+        expr: REGISTERED_VEHICLE_COUNT
+        data_type: NUMBER
+
+      - name: electric_range_miles
+        synonyms: ["range", "electric range", "range miles"]
+        description: Electric range in miles.
+        expr: ELECTRIC_RANGE_MILES
+        data_type: NUMBER
+
+      - name: base_msrp_usd
+        synonyms: ["msrp", "base msrp", "price", "base price"]
+        description: Base MSRP in USD.
+        expr: BASE_MSRP_USD
+        data_type: NUMBER
+
+    metrics:
+      - name: registered_vehicles
+        synonyms: ["ev population", "total registrations", "registered EVs", "vehicles registered"]
+        description: Total number of registered EVs.
+        expr: SUM(REGISTERED_VEHICLE_COUNT)
+
+      - name: average_electric_range_miles
+        synonyms: ["avg range", "average range", "mean range"]
+        description: "Average electric range (miles)."
+        expr: AVG(ELECTRIC_RANGE_MILES)
+
+      - name: average_base_msrp_usd
+        synonyms: ["avg msrp", "average msrp", "mean msrp"]
+        description: "Average base MSRP (USD)."
+        expr: AVG(BASE_MSRP_USD)
+
+  - name: locations
+    description: Location attributes for reporting and regional rollups.
+    base_table:
+      database: EV_DEMO_CC
+      schema: GOLD
+      table: DIM_LOCATION
+    primary_key:
+      columns:
+        - location_id
+
+    dimensions:
+      - name: location_id
+        synonyms: ["location", "location key"]
+        description: Surrogate key for the reporting location.
+        expr: LOCATION_SK
+        data_type: TEXT
+        unique: true
+
+      - name: state
+        synonyms: ["state"]
+        description: US state.
+        expr: STATE
+        data_type: TEXT
+
+      - name: county
+        synonyms: ["county", "region"]
+        description: County.
+        expr: COUNTY
+        data_type: TEXT
+
+      - name: city
+        synonyms: ["city", "town"]
+        description: City.
+        expr: CITY
+        data_type: TEXT
+
+      - name: postal_code
+        synonyms: ["zip", "zip code", "postal"]
+        description: Postal code.
+        expr: POSTAL_CODE
+        data_type: TEXT
+
+      - name: legislative_district
+        synonyms: ["district", "legislative district"]
+        description: Legislative district.
+        expr: LEGISLATIVE_DISTRICT
+        data_type: TEXT
+
+      - name: census_tract_2020
+        synonyms: ["census tract", "tract"]
+        description: 2020 census tract.
+        expr: CENSUS_TRACT_2020
+        data_type: TEXT
+
+      - name: electric_utility
+        synonyms: ["utility", "electric utility"]
+        description: Electric utility provider.
+        expr: ELECTRIC_UTILITY
+        data_type: TEXT
+
+  - name: vehicles
+    description: "Vehicle attributes for make/model and EV type analysis."
+    base_table:
+      database: EV_DEMO_CC
+      schema: GOLD
+      table: DIM_VEHICLE
+    primary_key:
+      columns:
+        - vehicle_id
+
+    dimensions:
+      - name: vehicle_id
+        synonyms: ["vehicle", "vehicle key"]
+        description: Surrogate key for the vehicle description.
+        expr: VEHICLE_SK
+        data_type: TEXT
+        unique: true
+
+      - name: model_year
+        synonyms: ["year", "model year"]
+        description: Model year.
+        expr: MODEL_YEAR
+        data_type: NUMBER
+
+      - name: make
+        synonyms: ["brand", "manufacturer", "make"]
+        description: Vehicle manufacturer.
+        expr: MAKE
+        data_type: TEXT
+
+      - name: model
+        synonyms: ["model"]
+        description: Vehicle model.
+        expr: MODEL
+        data_type: TEXT
+
+      - name: ev_type
+        synonyms: ["ev type", "electric vehicle type", "powertrain"]
+        description: "EV type (BEV or PHEV)."
+        expr: EV_TYPE
+        data_type: TEXT
+
+      - name: is_bev
+        synonyms: ["bev", "battery electric"]
+        description: True if battery electric vehicle.
+        expr: IS_BEV
+        data_type: BOOLEAN
+
+      - name: is_phev
+        synonyms: ["phev", "plug-in hybrid"]
+        description: True if plug-in hybrid electric vehicle.
+        expr: IS_PHEV
+        data_type: BOOLEAN
+
+    filters:
+      - name: bev_only
+        synonyms: ["only bev", "battery electric only"]
+        description: Filter to battery electric vehicles.
+        expr: IS_BEV = TRUE
+
+      - name: phev_only
+        synonyms: ["only phev", "plug-in hybrid only"]
+        description: Filter to plug-in hybrid electric vehicles.
+        expr: IS_PHEV = TRUE
+
+relationships:
+  - name: registrations_to_locations
+    left_table: registrations
+    right_table: locations
+    relationship_columns:
+      - left_column: location_key
+        right_column: location_id
+    join_type: left_outer
+    relationship_type: many_to_one
+
+  - name: registrations_to_vehicles
+    left_table: registrations
+    right_table: vehicles
+    relationship_columns:
+      - left_column: vehicle_key
+        right_column: vehicle_id
+    join_type: left_outer
+    relationship_type: many_to_one
+
+metrics:
+  - name: bev_registrations
+    synonyms: ["BEV registrations", "battery electric registrations", "BEV count"]
+    description: Total registered battery electric vehicles.
+    expr: SUM(IFF(vehicles.is_bev, registrations.registered_vehicle_count, 0))
+    using_relationships:
+      - registrations_to_vehicles
+
+  - name: phev_registrations
+    synonyms: ["PHEV registrations", "plug-in hybrid registrations", "PHEV count"]
+    description: Total registered plug-in hybrid electric vehicles.
+    expr: SUM(IFF(vehicles.is_phev, registrations.registered_vehicle_count, 0))
+    using_relationships:
+      - registrations_to_vehicles
